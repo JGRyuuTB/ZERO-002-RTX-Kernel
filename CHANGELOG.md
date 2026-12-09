@@ -6,6 +6,8 @@ All notable changes to the ZERO-002-RTX kernel are documented here.
 
 ### Added
 
+- OverZero branch (test): panel refresh rate raised from 65 Hz to 67 Hz on the Huaxing (FT8756) and
+  Tianma (NT36675) panels. Untested on hardware; flash only if you accept possible flicker.
 - Root: new `MamboSU` build variant (RapliVx/KernelSU, branch `xxksu`, hookless via syscall-table
   tampering) through `scripts/integrate-mambosu.sh`; `variant` input also accepts `Todas` (Vanilla+BakaSU+MamboSU in parallel) and `BakaSU+MamboSU`.
   The `root` branch now includes everything from `Next` (sugov_ext/reflex, anti-lag fixes, HZ_250, CI).
