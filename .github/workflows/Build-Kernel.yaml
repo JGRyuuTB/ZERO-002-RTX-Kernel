@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: "🧩 Variante: Ambos (Vanilla+BakaSU), Vanilla (sin root), BakaSU o MamboSU (root)"
+        description: "🧩 Variante: Todas (Vanilla+BakaSU+MamboSU en paralelo), Ambos (Vanilla+BakaSU), Vanilla, BakaSU, MamboSU o BakaSU+MamboSU"
         type: choice
         default: "Ambos"
-        options: ["Ambos", "Vanilla", "BakaSU", "MamboSU", "BakaSU+MamboSU"]
+        options: ["Todas", "Ambos", "Vanilla", "BakaSU", "MamboSU", "BakaSU+MamboSU"]
       release_version:
         description: "🏷️ Versión del release (Ej: R1, R2, v1.0)"
         default: "R1"
@@ -125,6 +125,7 @@ jobs:
             case "${GITHUB_REF_NAME:-}" in root-*) VARIANT=BakaSU ;; *) VARIANT=Vanilla ;; esac
           fi
           case "$VARIANT" in
+            Todas)   VARIANTS="Vanilla BakaSU MamboSU" ;;
             Ambos)   VARIANTS="Vanilla BakaSU" ;;
             "BakaSU+MamboSU") VARIANTS="BakaSU MamboSU" ;;
             Vanilla|BakaSU|MamboSU) VARIANTS="$VARIANT" ;;

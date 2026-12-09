@@ -7,7 +7,7 @@ All notable changes to the ZERO-002-RTX kernel are documented here.
 ### Added
 
 - Root: new `MamboSU` build variant (RapliVx/KernelSU, branch `xxksu`, hookless via syscall-table
-  tampering) through `scripts/integrate-mambosu.sh`; `variant` input also accepts `BakaSU+MamboSU`.
+  tampering) through `scripts/integrate-mambosu.sh`; `variant` input also accepts `Todas` (Vanilla+BakaSU+MamboSU in parallel) and `BakaSU+MamboSU`.
   The `root` branch now includes everything from `Next` (sugov_ext/reflex, anti-lag fixes, HZ_250, CI).
 - CI: `scripts/verify-config.sh` checks the resolved `.config` before the kernel is built.
   Options in `scripts/config-required.txt` must match or the build fails; drift between the

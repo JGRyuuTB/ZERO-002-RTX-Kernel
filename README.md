@@ -74,7 +74,7 @@ so each is its own build variant. Pick the manager APK that matches the ZIP you 
 | `BakaSU` | [BakaSU](https://github.com/Baka-SU/BakaSU) | manual hooks patched at build time | BakaSU manager |
 | `MamboSU` | [MamboSU](https://github.com/RapliVx/KernelSU) (`xxksu` branch) | hookless, `CONFIG_KSU_TAMPER_SYSCALL_TABLE` | official MamboSU manager (`com.rapli.mambosu`) |
 
-Run *Build-Kernel* with `variant` = `BakaSU`, `MamboSU` or `BakaSU+MamboSU` (both in parallel).
+Run *Build-Kernel* with `variant` = `Todas` (Vanilla + BakaSU + MamboSU in parallel), `BakaSU`, `MamboSU` or `BakaSU+MamboSU`.
 `scripts/integrate-mambosu.sh` follows `MAMBOSU_REF` (default `xxksu`); set it to a commit SHA to pin.
 
 ## 📱 Supported devices
