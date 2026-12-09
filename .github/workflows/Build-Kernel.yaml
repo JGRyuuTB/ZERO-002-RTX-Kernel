@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: "🧩 Variante: Ambos (en paralelo), Vanilla (sin root) o BakaSU (root)"
+        description: "🧩 Variante: Ambos (Vanilla+BakaSU), Vanilla (sin root), BakaSU o MamboSU (root)"
         type: choice
         default: "Ambos"
-        options: ["Ambos", "Vanilla", "BakaSU"]
+        options: ["Ambos", "Vanilla", "BakaSU", "MamboSU", "BakaSU+MamboSU"]
       release_version:
         description: "🏷️ Versión del release (Ej: R1, R2, v1.0)"
         default: "R1"
@@ -126,7 +126,8 @@ jobs:
           fi
           case "$VARIANT" in
             Ambos)   VARIANTS="Vanilla BakaSU" ;;
-            Vanilla|BakaSU) VARIANTS="$VARIANT" ;;
+            "BakaSU+MamboSU") VARIANTS="BakaSU MamboSU" ;;
+            Vanilla|BakaSU|MamboSU) VARIANTS="$VARIANT" ;;
             *) echo "::error::Variante inválida: $VARIANT"; exit 1 ;;
           esac
           CLANG_CHOICE="${CLANG_CHOICE%% *}"   # "proton (Clang 13)" -> "proton"
@@ -174,6 +175,7 @@ jobs:
           for V in $VARIANTS; do
             case "$V" in
               BakaSU)  KIND=BakaSU;  KIND_LABEL="BakaSU (Root)" ;;
+              MamboSU) KIND=MamboSU; KIND_LABEL="MamboSU (Root)" ;;
               Vanilla) KIND=Vanilla; KIND_LABEL="Vanilla (Non-Root)" ;;
             esac
             TAG="${TAG_PREFIX}${KIND}-${VERSION}${CH_SUFFIX}${TR_SUFFIX}"
@@ -252,6 +254,10 @@ jobs:
       - name: "🔐 Integrar BakaSU (root)"
         if: env.VARIANT == 'BakaSU'
         run: bash scripts/integrate-bakasu.sh source
+
+      - name: "🔐 Integrar MamboSU (root)"
+        if: env.VARIANT == 'MamboSU'
+        run: bash scripts/integrate-mambosu.sh source
 
       - name: "🧬 Spoof 5.15.170 + nombre del kernel"
         run: |
@@ -340,6 +346,10 @@ jobs:
           if [ "$VARIANT" = "BakaSU" ]; then
             make "${MAKE_ARGS[@]}" olddefconfig
             bash scripts/integrate-bakasu.sh config
+            if [ "$NO_POLLY" = "true" ]; then sed -i 's/^CONFIG_LLVM_POLLY=y/# CONFIG_LLVM_POLLY is not set/' out/.config || true; fi
+          elif [ "$VARIANT" = "MamboSU" ]; then
+            make "${MAKE_ARGS[@]}" olddefconfig
+            bash scripts/integrate-mambosu.sh config
             if [ "$NO_POLLY" = "true" ]; then sed -i 's/^CONFIG_LLVM_POLLY=y/# CONFIG_LLVM_POLLY is not set/' out/.config || true; fi
           elif [ "$NO_POLLY" = "true" ]; then
             scripts/config --file out/.config -d LLVM_POLLY || true

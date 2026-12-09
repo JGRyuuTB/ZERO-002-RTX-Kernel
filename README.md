@@ -64,6 +64,19 @@ and shipped as a flashable **AnyKernel3** ZIP.
   </tr>
 </table>
 
+### 🔐 Root managers (root branch)
+
+BakaSU and MamboSU cannot live in the same kernel image (both provide `CONFIG_KSU` / `drivers/kernelsu`),
+so each is its own build variant. Pick the manager APK that matches the ZIP you flash.
+
+| Variant | Root | Hooks | Manager APK |
+| :-- | :-- | :-- | :-- |
+| `BakaSU` | [BakaSU](https://github.com/Baka-SU/BakaSU) | manual hooks patched at build time | BakaSU manager |
+| `MamboSU` | [MamboSU](https://github.com/RapliVx/KernelSU) (`xxksu` branch) | hookless, `CONFIG_KSU_TAMPER_SYSCALL_TABLE` | official MamboSU manager (`com.rapli.mambosu`) |
+
+Run *Build-Kernel* with `variant` = `BakaSU`, `MamboSU` or `BakaSU+MamboSU` (both in parallel).
+`scripts/integrate-mambosu.sh` follows `MAMBOSU_REF` (default `xxksu`); set it to a commit SHA to pin.
+
 ## 📱 Supported devices
 
 | Device | Codename |
@@ -108,7 +121,7 @@ and shipped as a flashable **AnyKernel3** ZIP.
 - The [reference tree](https://github.com/AzyrRuthless/kernel_xiaomi_sm6250) and its upstream chain
   (Xiaomi, Qualcomm / Code Aurora, OpenELA, Linux kernel contributors)
 - Saamitk — original repository tooling and documentation
-- [BakaSU](https://github.com/Baka-SU/BakaSU) · [AnyKernel3](https://github.com/osm0sis/AnyKernel3)
+- [BakaSU](https://github.com/Baka-SU/BakaSU) · [MamboSU](https://github.com/RapliVx/KernelSU) · [AnyKernel3](https://github.com/osm0sis/AnyKernel3)
 - The Miatoll community
 
 ## 📜 License

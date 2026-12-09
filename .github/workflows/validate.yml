@@ -30,7 +30,7 @@ jobs:
             test -x "$f" || { echo "not executable: $f"; exit 1; }
           done
           # Run through `bash` by the workflow, so no executable bit is required
-          for f in scripts/integrate-bakasu.sh scripts/fetch-clang.sh; do
+          for f in scripts/integrate-bakasu.sh scripts/integrate-mambosu.sh scripts/fetch-clang.sh; do
             bash -n "$f"
           done
 
@@ -40,7 +40,7 @@ jobs:
           sudo apt-get install -y -qq shellcheck
           shellcheck -S error scripts/build.sh scripts/verify-source.sh \
             scripts/package-anykernel.sh scripts/create-17s-branch.sh \
-            scripts/integrate-bakasu.sh scripts/fetch-clang.sh \
+            scripts/integrate-bakasu.sh scripts/integrate-mambosu.sh scripts/fetch-clang.sh \
             scripts/verify-config.sh scripts/trace-config.sh
 
       - name: Workflow YAML and inline scripts
