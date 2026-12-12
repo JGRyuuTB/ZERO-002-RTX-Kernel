@@ -6,6 +6,19 @@ All notable changes to the ZERO-002-RTX kernel are documented here.
 
 ### Added
 
+- Backport (ARM64): updated `arch/arm64/lib/` (`memcpy.S` + unified `memmove`, `memcmp.S`,
+  `strlen.S`, `strcmp.S`, `strncmp.S`) from Linux 5.15/6.1 Arm Optimized Routines, adapted to
+  4.14 linkage macros (`arch/arm64/lib/Makefile` updated to drop standalone `memmove.o`).
+- Backport (MM): proactive memory compaction (`sysctl_compaction_proactiveness`, default `20`,
+  `vm.compaction_proactiveness` sysctl, `extfrag_for_order`, `proactive_compact_node`, and
+  periodic `kcompactd` wakeups) from Linux 5.9/5.10 to reduce high-order allocation stalls.
+- Backport (MM): lockless generation-counter optimization (`lru_drain_gen`) in
+  `mm/swap.c:lru_add_drain_all_cpuslocked()` from Linux 5.8/5.10 to avoid redundant cross-CPU
+  drain storms during reclaim and compaction.
+- Backport (Net): updated `net/ipv4/tcp_bbr.c` to Linux 5.15 upstream (ACK aggregation
+  compensation `extra_acked`, 1% pacing margin `bbr_pacing_margin_percent`, EDT inflight
+  estimation, and `ICSK_CA_PRIV_SIZE` bumped from 88 to 104 bytes in
+  `include/net/inet_connection_sock.h`).
 - Root: new `MamboSU` build variant (RapliVx/KernelSU, branch `xxksu`, hookless via syscall-table
   tampering) through `scripts/integrate-mambosu.sh`; `variant` input also accepts `Todas` (Vanilla+BakaSU+MamboSU in parallel) and `BakaSU+MamboSU`.
   The `root` branch now includes everything from `Next` (sugov_ext/reflex, anti-lag fixes, HZ_250, CI).
