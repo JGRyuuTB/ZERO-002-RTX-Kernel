@@ -6,11 +6,11 @@ All notable changes to the ZERO-002-RTX kernel are documented here.
 
 ### Added
 
-- Backport (ARM64): `arch/arm64/lib/memcpy.S` + unified `memmove` from Linux 5.15 Arm Optimized
-  Routines, adapted to 4.14 linkage macros (`arch/arm64/lib/Makefile` drops standalone
-  `memmove.o`). `memcmp`/`strlen`/`strcmp`/`strncmp` stay on the original alignment-safe
-  versions: the AOR ones do unaligned LDP/LDR, which faults on Device memory (ioremap'd SMEM/IMEM
-  that Qualcomm drivers read with str*/memcmp) and caused a bootloop.
+- Backport (ARM64) REVERTED: the Arm Optimized Routines for `memcpy`/`memmove`/`memcmp`/`strlen`/
+  `strcmp`/`strncmp` (Linux 5.15) are not used. They issue unaligned LDP/STP (for example the
+  64-byte tail copy at `dstend-64`), which raises an alignment fault on Device memory. Boot
+  panicked at ~2.9 s in `__memcpy` called from `pil_init_image_trusted` (ESR 0x96000061, FSC=33).
+  The original alignment-safe implementations are back and `memmove.o` is built again.
 - Backport (MM): proactive memory compaction (`sysctl_compaction_proactiveness`, default `0` =
   off at boot; enable with `echo 20 > /proc/sys/vm/compaction_proactiveness`,
   `vm.compaction_proactiveness` sysctl, `extfrag_for_order`, `proactive_compact_node`, and
