@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: "🧩 Variante: Ambos (en paralelo), Vanilla (sin root) o BakaSU (root)"
+        description: "🧩 Variante: Todas (Vanilla+BakaSU+MamboSU en paralelo), Ambos (Vanilla+BakaSU), Vanilla, BakaSU, MamboSU o BakaSU+MamboSU"
         type: choice
         default: "Ambos"
-        options: ["Ambos", "Vanilla", "BakaSU"]
+        options: ["Todas", "Ambos", "Vanilla", "BakaSU", "MamboSU", "BakaSU+MamboSU"]
       release_version:
         description: "🏷️ Versión del release (Ej: R1, R2, v1.0)"
         default: "R1"
@@ -54,6 +54,10 @@ on:
       extra_kcflags:
         description: "🔧 KCFLAGS extra (opcional, ej: -Wno-error)"
         default: ""
+      tracing:
+        description: "🔬 Tracing (ftrace/perfetto) para medir lag. Solo pruebas: genera un release aparte (*-Trace), nunca Estable"
+        type: boolean
+        default: false
       force:
         description: "♻️ Rebuild even if a release already exists"
         type: boolean
@@ -75,6 +79,7 @@ env:
   CLANG_CUSTOM: ${{ inputs.clang_custom }}
   NO_POLLY: ${{ github.event_name == 'push' && 'true' || inputs.no_polly }}
   EXTRA_KCFLAGS: ${{ inputs.extra_kcflags }}
+  TRACING: ${{ inputs.tracing && 'true' || 'false' }}
 
 jobs:
   plan:
@@ -91,7 +96,7 @@ jobs:
       channel: ${{ steps.p.outputs.channel }}
       clang_id: ${{ steps.p.outputs.clang_id }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with: { submodules: false }
       - id: p
         name: "🧭 Calcular build"
@@ -120,8 +125,10 @@ jobs:
             case "${GITHUB_REF_NAME:-}" in root-*) VARIANT=BakaSU ;; *) VARIANT=Vanilla ;; esac
           fi
           case "$VARIANT" in
+            Todas)   VARIANTS="Vanilla BakaSU MamboSU" ;;
             Ambos)   VARIANTS="Vanilla BakaSU" ;;
-            Vanilla|BakaSU) VARIANTS="$VARIANT" ;;
+            "BakaSU+MamboSU") VARIANTS="BakaSU MamboSU" ;;
+            Vanilla|BakaSU|MamboSU) VARIANTS="$VARIANT" ;;
             *) echo "::error::Variante inválida: $VARIANT"; exit 1 ;;
           esac
           CLANG_CHOICE="${CLANG_CHOICE%% *}"   # "proton (Clang 13)" -> "proton"
@@ -154,6 +161,14 @@ jobs:
             *) echo "::error::Canal inválido: $CHANNEL"; exit 1 ;;
           esac
 
+          # Build de tracing (opcional, solo pruebas): tag y fingerprint propios y nunca Estable.
+          # Con tracing=false (por defecto) TR_SUFFIX y TR_FP quedan vacíos y nada cambia.
+          TR_SUFFIX=""; TR_FP=""
+          if [ "${TRACING:-false}" = "true" ]; then
+            TR_SUFFIX="-Trace"; TR_FP="+trace"
+            [ "$CHANNEL" != "Estable" ] || CHANNEL="Pre-Release"
+          fi
+
           gh api "repos/$GITHUB_REPOSITORY/releases" --paginate > releases.json 2>/dev/null || echo "[]" > releases.json
 
           # Una entrada de la matriz por variante; se salta la que ya tenga release idéntico
@@ -161,10 +176,13 @@ jobs:
           for V in $VARIANTS; do
             case "$V" in
               BakaSU)  KIND=BakaSU;  KIND_LABEL="BakaSU (Root)" ;;
+              MamboSU) KIND=MamboSU; KIND_LABEL="MamboSU (Root)" ;;
               Vanilla) KIND=Vanilla; KIND_LABEL="Vanilla (Non-Root)" ;;
             esac
-            TAG="${TAG_PREFIX}${KIND}-${VERSION}${CH_SUFFIX}"
-            FP="$V|$SHA|$NAME|$PRESET|$CLANG_FP|$CHANNEL"
+            TAG="${TAG_PREFIX}${KIND}-${VERSION}${CH_SUFFIX}${TR_SUFFIX}"
+            # El marcador va junto a la variante (no al final) para que el fingerprint de un
+            # build normal nunca sea subcadena del de uno de tracing, ni al revés.
+            FP="${V}${TR_FP}|$SHA|$NAME|$PRESET|$CLANG_FP|$CHANNEL"
             EXISTING="$(jq -rs --arg pre "${TAG_PREFIX}${KIND}-" --arg fp "android17-fingerprint: $FP" \
               '[flatten[] | select((.tag_name | startswith($pre)) and ((.body // "") | contains($fp))) | .tag_name][0] // empty' releases.json || true)"
             if [ -n "$EXISTING" ] && [ "${IN_FORCE:-false}" != "true" ]; then
@@ -215,11 +233,11 @@ jobs:
       CCACHE_MAXSIZE: 3G
     steps:
       - name: "📥 Checkout"
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with: { submodules: recursive, fetch-depth: 100 }
 
       - name: "💾 Caché ccache"
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .ccache
           key: ccache-${{ matrix.kind }}-${{ needs.plan.outputs.clang_id }}-${{ github.ref_name }}-${{ github.sha }}
@@ -237,6 +255,10 @@ jobs:
       - name: "🔐 Integrar BakaSU (root)"
         if: env.VARIANT == 'BakaSU'
         run: bash scripts/integrate-bakasu.sh source
+
+      - name: "🔐 Integrar MamboSU (root)"
+        if: env.VARIANT == 'MamboSU'
+        run: bash scripts/integrate-mambosu.sh source
 
       - name: "🧬 Spoof 5.15.170 + nombre del kernel"
         run: |
@@ -326,10 +348,24 @@ jobs:
             make "${MAKE_ARGS[@]}" olddefconfig
             bash scripts/integrate-bakasu.sh config
             if [ "$NO_POLLY" = "true" ]; then sed -i 's/^CONFIG_LLVM_POLLY=y/# CONFIG_LLVM_POLLY is not set/' out/.config || true; fi
+          elif [ "$VARIANT" = "MamboSU" ]; then
+            make "${MAKE_ARGS[@]}" olddefconfig
+            bash scripts/integrate-mambosu.sh config
+            if [ "$NO_POLLY" = "true" ]; then sed -i 's/^CONFIG_LLVM_POLLY=y/# CONFIG_LLVM_POLLY is not set/' out/.config || true; fi
           elif [ "$NO_POLLY" = "true" ]; then
             scripts/config --file out/.config -d LLVM_POLLY || true
             make "${MAKE_ARGS[@]}" olddefconfig
           fi
+          # Tracing opcional (solo si el input `tracing` está activo; por defecto no se ejecuta)
+          if [ "${TRACING:-false}" = "true" ]; then
+            bash scripts/trace-config.sh enable out/.config
+            make "${MAKE_ARGS[@]}" olddefconfig
+            bash scripts/trace-config.sh check out/.config
+          fi
+
+          # Comprueba opciones críticas (falla si faltan) y avisa de drift defconfig -> .config
+          bash scripts/verify-config.sh out/.config "arch/arm64/configs/$DEFCONFIG"
+
           make "${MAKE_ARGS[@]}" -j"$(nproc)" Image.gz Image.gz-dtb
           make "${MAKE_ARGS[@]}" -j"$(nproc)" dtbo.img || echo "::warning::dtbo.img not produced"
 
@@ -354,7 +390,8 @@ jobs:
         run: |
           set -euo pipefail
           exec > >(tee -a "$GITHUB_WORKSPACE/build.log") 2>&1
-          ZIP="ZeroTwo-Kernel-5.15.170-${KIND}-${VERSION}.zip"
+          TRACE_TAG=""; [ "${TRACING:-false}" != "true" ] || TRACE_TAG="-Trace"
+          ZIP="ZeroTwo-Kernel-5.15.170-${KIND}-${VERSION}${TRACE_TAG}.zip"
           KSTRING="$NAME Android17 Kernel for all Xiaomi Miatoll devices (5.15.170-Android17-$NAME)"
 
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3 ak3
@@ -428,10 +465,13 @@ jobs:
           unzip -t "$ZIP" >/dev/null
 
           MD5="$(md5sum "$ZIP" | cut -d' ' -f1)"
+          SHA256="$(sha256sum "$ZIP" | cut -d' ' -f1)"
+          sha256sum "$ZIP" > "$ZIP.sha256"
           ZIP_SIZE="$(stat -c%s "$ZIP" | awk '{printf "%.1f MiB", $1/1048576}')"
           {
             echo "ZIP=$ZIP"
             echo "MD5=$MD5"
+            echo "SHA256=$SHA256"
             echo "ZIP_SIZE=$ZIP_SIZE"
             echo "IMAGES=$IMG_TXT"
             echo "BUILD_DAY=$(LC_ALL=C date -u '+%A, %d %B %Y')"
@@ -516,6 +556,7 @@ jobs:
           ### File
           - \`$ZIP\` — flashable AnyKernel3 package ($ZIP_SIZE)
           - MD5: \`$MD5\`
+          - SHA256: \`$SHA256\`
 
           Build fingerprint: \`$FP\`
           <!-- android17-fingerprint: $FP -->
@@ -529,7 +570,7 @@ jobs:
           # Borra un tag huérfano que haya quedado de un intento fallido
           gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG" >/dev/null 2>&1 || true
 
-          gh release create "$TAG" "$ZIP" \
+          gh release create "$TAG" "$ZIP" "$ZIP.sha256" \
             --target "$GITHUB_SHA" \
             --title "$TITLE" \
             --notes "$NOTES"
@@ -561,7 +602,7 @@ jobs:
               toolchain:$toolchain, linker:$linker, build_time:$build_time, day:$day, url:$url}' > result/info.json
 
       - name: "📦 Subir resultado"
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: result-${{ matrix.kind }}
           path: result/
@@ -617,7 +658,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: "📥 Descargar resultados"
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: result-*
           path: results
@@ -708,9 +749,20 @@ jobs:
             if [ "$(stat -c%s "$z")" -le $((50*1024*1024)) ]; then SEND+=("$z")
             else echo "::warning::$(basename "$z") supera 50 MB; solo se enlaza en el release"; fi
           done
+          # Envía un ZIP suelto y, si Telegram lo rechaza, deja su respuesta en el log
+          send_one() {
+            local resp
+            resp="$(curl -sS -X POST "$API/sendDocument" -F chat_id="$CHAT_ID" \
+              -F caption="📦 $(basename "$1")" -F document=@"$1" 2>&1)" || true
+            if printf '%s' "$resp" | ok; then return 0; fi
+            echo "::warning::No se pudo enviar $(basename "$1"): ${resp:0:300}"
+            return 1
+          }
           if [ "${#SEND[@]}" -eq 1 ]; then
-            curl -sS -X POST "$API/sendDocument" -F chat_id="$CHAT_ID" \
-              -F document=@"${SEND[0]}" | ok || echo "::warning::No se pudo enviar el ZIP"
+            send_one "${SEND[0]}" || true
+          elif [ "${#SEND[@]}" -gt 1 ] && [ "$(stat -c%s "${SEND[@]}" | paste -sd+ | bc)" -gt $((48*1024*1024)) ]; then
+            # El álbum completo supera el límite de una petición (~50 MB): directamente uno a uno
+            for z in "${SEND[@]}"; do send_one "$z" || true; done
           elif [ "${#SEND[@]}" -gt 1 ]; then
             ARGS=(); MEDIA="["
             for n in "${!SEND[@]}"; do
@@ -719,6 +771,9 @@ jobs:
               MEDIA+="{\"type\":\"document\",\"media\":\"attach://f$n\"}"
             done
             MEDIA+="]"
-            curl -sS -X POST "$API/sendMediaGroup" -F chat_id="$CHAT_ID" -F media="$MEDIA" "${ARGS[@]}" | ok \
-              || echo "::warning::No se pudieron enviar los ZIPs"
+            RESP="$(curl -sS -X POST "$API/sendMediaGroup" -F chat_id="$CHAT_ID" -F media="$MEDIA" "${ARGS[@]}" 2>&1)" || true
+            if ! printf '%s' "$RESP" | ok; then
+              echo "::warning::sendMediaGroup falló (${RESP:0:300}); se envían los ZIPs uno a uno"
+              for z in "${SEND[@]}"; do send_one "$z" || true; done
+            fi
           fi
