@@ -11,8 +11,8 @@ All notable changes to the ZERO-002-RTX kernel are documented here.
   64-byte tail copy at `dstend-64`), which raises an alignment fault on Device memory. Boot
   panicked at ~2.9 s in `__memcpy` called from `pil_init_image_trusted` (ESR 0x96000061, FSC=33).
   The original alignment-safe implementations are back and `memmove.o` is built again.
-- Backport (MM): proactive memory compaction (`sysctl_compaction_proactiveness`, default `0` =
-  off at boot; enable with `echo 20 > /proc/sys/vm/compaction_proactiveness`,
+- Backport (MM): proactive memory compaction (`sysctl_compaction_proactiveness`, default `20`
+  (as upstream; `echo 0 > /proc/sys/vm/compaction_proactiveness` turns it off),
   `vm.compaction_proactiveness` sysctl, `extfrag_for_order`, `proactive_compact_node`, and
   periodic `kcompactd` wakeups) from Linux 5.9/5.10 to reduce high-order allocation stalls.
 - Backport (MM): lockless generation-counter optimization (`lru_drain_gen`) in

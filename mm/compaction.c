@@ -157,12 +157,10 @@ static const unsigned int HPAGE_FRAG_CHECK_INTERVAL_MSEC = 500;
  * Tunable for proactive compaction. It determines how
  * aggressively the kernel should compact memory in the
  * background. It takes values in the range [0, 100].
- *
- * Upstream defaults this to 20. On this 4.14 Android tree (CMA/ION pools,
- * zram) it ships DISABLED so that boot behaves exactly as before the backport;
- * enable it after boot with:  echo 20 > /proc/sys/vm/compaction_proactiveness
+ * Same default as upstream (20). Set it to 0 to turn it off at runtime:
+ *   echo 0 > /proc/sys/vm/compaction_proactiveness
  */
-unsigned int __read_mostly sysctl_compaction_proactiveness = 0;
+unsigned int __read_mostly sysctl_compaction_proactiveness = 20;
 
 /* While proactive compaction is off, kcompactd only re-checks this rarely. */
 static const unsigned int HPAGE_FRAG_IDLE_INTERVAL_MSEC = 30000;
