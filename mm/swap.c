@@ -772,7 +772,15 @@ done:
 
 void lru_add_drain_all(void)
 {
+	/*
+	 * 4.14 has no cpuhp-safe drain: queue_work_on() on a CPU that is going
+	 * offline can leave flush_work() waiting forever. Keep the hotplug lock
+	 * that the original lru_add_drain_all() took (upstream only dropped it
+	 * after reworking the hotplug side, which 4.14 does not have).
+	 */
+	get_online_cpus();
 	lru_add_drain_all_cpuslocked();
+	put_online_cpus();
 }
 
 /**
