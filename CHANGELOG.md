@@ -6,15 +6,19 @@ All notable changes to the ZERO-002-RTX kernel are documented here.
 
 ### Added
 
-- Backport (ARM64): updated `arch/arm64/lib/` (`memcpy.S` + unified `memmove`, `memcmp.S`,
-  `strlen.S`, `strcmp.S`, `strncmp.S`) from Linux 5.15/6.1 Arm Optimized Routines, adapted to
-  4.14 linkage macros (`arch/arm64/lib/Makefile` updated to drop standalone `memmove.o`).
-- Backport (MM): proactive memory compaction (`sysctl_compaction_proactiveness`, default `20`,
+- Backport (ARM64): `arch/arm64/lib/memcpy.S` + unified `memmove` from Linux 5.15 Arm Optimized
+  Routines, adapted to 4.14 linkage macros (`arch/arm64/lib/Makefile` drops standalone
+  `memmove.o`). `memcmp`/`strlen`/`strcmp`/`strncmp` stay on the original alignment-safe
+  versions: the AOR ones do unaligned LDP/LDR, which faults on Device memory (ioremap'd SMEM/IMEM
+  that Qualcomm drivers read with str*/memcmp) and caused a bootloop.
+- Backport (MM): proactive memory compaction (`sysctl_compaction_proactiveness`, default `0` =
+  off at boot; enable with `echo 20 > /proc/sys/vm/compaction_proactiveness`,
   `vm.compaction_proactiveness` sysctl, `extfrag_for_order`, `proactive_compact_node`, and
   periodic `kcompactd` wakeups) from Linux 5.9/5.10 to reduce high-order allocation stalls.
 - Backport (MM): lockless generation-counter optimization (`lru_drain_gen`) in
   `mm/swap.c:lru_add_drain_all_cpuslocked()` from Linux 5.8/5.10 to avoid redundant cross-CPU
-  drain storms during reclaim and compaction.
+  drain storms during reclaim and compaction. `lru_add_drain_all()` keeps taking the CPU hotplug
+  lock (`get_online_cpus()`), as 4.14 requires.
 - Backport (Net): updated `net/ipv4/tcp_bbr.c` to Linux 5.15 upstream (ACK aggregation
   compensation `extra_acked`, 1% pacing margin `bbr_pacing_margin_percent`, EDT inflight
   estimation, and `ICSK_CA_PRIV_SIZE` bumped from 88 to 104 bytes in
