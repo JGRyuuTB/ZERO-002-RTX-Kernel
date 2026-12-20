@@ -24,6 +24,7 @@
 #include <linux/swapops.h>
 #include <linux/shmem_fs.h>
 #include <linux/mmu_notifier.h>
+#include <linux/mm_inline.h>
 
 #include <asm/tlb.h>
 
@@ -790,7 +791,7 @@ static long madvise_cold_or_pageout(struct vm_area_struct *vma,
 	tlb_gather_mmu(&tlb, mm, start, end);
 	tlb_start_vma(&tlb, vma);
 	walk_page_range(start, end, &walk);
-	tlb_end_vma(&tlb, vma);
+	tlb_end_vma((&tlb), vma);
 	tlb_finish_mmu(&tlb, start, end);
 
 	return 0;
