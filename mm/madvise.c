@@ -41,6 +41,8 @@ static int madvise_need_mmap_write(int behavior)
 	case MADV_WILLNEED:
 	case MADV_DONTNEED:
 	case MADV_FREE:
+	case MADV_COLD:
+	case MADV_PAGEOUT:
 		return 0;
 	default:
 		/* be safe, default to 1. list exceptions explicitly */
@@ -674,6 +676,126 @@ static int madvise_inject_error(int behavior,
 }
 #endif
 
+struct madvise_cold_pageout_priv {
+	struct mmu_gather *tlb;
+	bool pageout;
+};
+
+static int madvise_cold_or_pageout_pte_range(pmd_t *pmd,
+					     unsigned long addr,
+					     unsigned long end,
+					     struct mm_walk *walk)
+{
+	struct madvise_cold_pageout_priv *priv = walk->private;
+	struct mmu_gather *tlb = priv->tlb;
+	struct mm_struct *mm = tlb->mm;
+	struct vm_area_struct *vma = walk->vma;
+	spinlock_t *ptl;
+	pte_t *orig_pte, *pte, ptent;
+	struct page *page;
+	bool pageout = priv->pageout;
+	unsigned long next;
+#ifdef CONFIG_PROCESS_RECLAIM
+	LIST_HEAD(page_list);
+#endif
+
+	next = pmd_addr_end(addr, end);
+	if (pmd_trans_huge(*pmd))
+		return 0;
+	if (pmd_trans_unstable(pmd))
+		return 0;
+
+	tlb_remove_check_page_size_change(tlb, PAGE_SIZE);
+	orig_pte = pte = pte_offset_map_lock(mm, pmd, addr, &ptl);
+	flush_tlb_batched_pending(mm);
+	arch_enter_lazy_mmu_mode();
+	for (; addr != next; pte++, addr += PAGE_SIZE) {
+		ptent = *pte;
+		if (!pte_present(ptent))
+			continue;
+
+		page = vm_normal_page(vma, addr, ptent);
+		if (!page || is_zero_pfn(pte_pfn(ptent)))
+			continue;
+		if (PageUnevictable(page) || PageTransCompound(page))
+			continue;
+		if (page_mapcount(page) > 1)
+			continue;
+
+		if (pte_young(ptent)) {
+			ptent = pte_mkold(ptent);
+			set_pte_at(mm, addr, pte, ptent);
+			tlb_remove_tlb_entry(tlb, pte, addr);
+		}
+		ClearPageReferenced(page);
+
+		if (pageout) {
+#ifdef CONFIG_PROCESS_RECLAIM
+			if (!isolate_lru_page(page)) {
+				inc_node_page_state(page, NR_ISOLATED_ANON +
+						    page_is_file_cache(page));
+				list_add(&page->lru, &page_list);
+			}
+#else
+			if (!PageAnon(page))
+				deactivate_file_page(page);
+#endif
+		} else {
+			if (!PageAnon(page))
+				deactivate_file_page(page);
+		}
+	}
+	arch_leave_lazy_mmu_mode();
+	pte_unmap_unlock(orig_pte, ptl);
+#ifdef CONFIG_PROCESS_RECLAIM
+	if (!list_empty(&page_list)) {
+		extern unsigned long reclaim_pages_from_list(
+			struct list_head *page_list,
+			struct vm_area_struct *vma);
+		reclaim_pages_from_list(&page_list, vma);
+	}
+#endif
+	cond_resched();
+	return 0;
+}
+
+static long madvise_cold_or_pageout(struct vm_area_struct *vma,
+				    unsigned long start_addr,
+				    unsigned long end_addr, bool pageout)
+{
+	unsigned long start, end;
+	struct mm_struct *mm = vma->vm_mm;
+	struct mmu_gather tlb;
+	struct madvise_cold_pageout_priv priv = {
+		.tlb = &tlb,
+		.pageout = pageout,
+	};
+	struct mm_walk walk = {
+		.pmd_entry = madvise_cold_or_pageout_pte_range,
+		.mm = mm,
+		.private = &priv,
+	};
+
+	if (vma->vm_flags & (VM_LOCKED | VM_HUGETLB | VM_PFNMAP))
+		return -EINVAL;
+
+	start = max(vma->vm_start, start_addr);
+	if (start >= vma->vm_end)
+		return -EINVAL;
+	end = min(vma->vm_end, end_addr);
+	if (end <= vma->vm_start)
+		return -EINVAL;
+
+	lru_add_drain();
+	tlb_gather_mmu(&tlb, mm, start, end);
+	tlb_start_vma(&tlb, vma);
+	walk_page_range(start, end, &walk);
+	tlb_end_vma(&tlb, vma);
+	tlb_finish_mmu(&tlb, start, end);
+
+	return 0;
+}
+
 static long
 madvise_vma(struct vm_area_struct *vma, struct vm_area_struct **prev,
 		unsigned long start, unsigned long end, int behavior)
@@ -686,6 +808,10 @@ madvise_vma(struct vm_area_struct *vma, struct vm_area_struct **prev,
 	case MADV_FREE:
 	case MADV_DONTNEED:
 		return madvise_dontneed_free(vma, prev, start, end, behavior);
+	case MADV_COLD:
+	case MADV_PAGEOUT:
+		return madvise_cold_or_pageout(vma, start, end,
+					       behavior == MADV_PAGEOUT);
 	default:
 		return madvise_behavior(vma, prev, start, end, behavior);
 	}
@@ -716,6 +842,8 @@ madvise_behavior_valid(int behavior)
 	case MADV_DODUMP:
 	case MADV_WIPEONFORK:
 	case MADV_KEEPONFORK:
+	case MADV_COLD:
+	case MADV_PAGEOUT:
 #ifdef CONFIG_MEMORY_FAILURE
 	case MADV_SOFT_OFFLINE:
 	case MADV_HWPOISON:

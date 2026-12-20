@@ -42,6 +42,10 @@
 #include <linux/sched/signal.h>
 #include <linux/sched/task.h>
 #include <linux/idr.h>
+#include <linux/file.h>
+#include <linux/fdtable.h>
+#include <linux/ptrace.h>
+#include <linux/security.h>
 
 #define pid_hashfn(nr, ns)	\
 	hash_long((unsigned long)nr + (unsigned long)ns, pidhash_shift)
@@ -510,6 +514,92 @@ SYSCALL_DEFINE2(pidfd_open, pid_t, pid, unsigned int, flags)
 	fd = ret ?: pidfd_create(p);
 	put_pid(p);
 	return fd;
+}
+
+static struct file *__pidfd_fget(struct task_struct *task, int fd)
+{
+	struct files_struct *files;
+	struct file *file;
+
+	if (!ptrace_may_access(task, PTRACE_MODE_ATTACH_REALCREDS))
+		return ERR_PTR(-EPERM);
+
+	files = get_files_struct(task);
+	if (!files)
+		return ERR_PTR(-ENOENT);
+
+	rcu_read_lock();
+	file = fcheck_files(files, fd);
+	if (file && !get_file_rcu(file))
+		file = NULL;
+	rcu_read_unlock();
+
+	put_files_struct(files);
+
+	return file ?: ERR_PTR(-EBADF);
+}
+
+/**
+ * pidfd_getfd() - Obtain a duplicate of another process' file descriptor.
+ *
+ * @pidfd:	The pidfd of the process from which to duplicate @fd.
+ * @fd:		The file descriptor number in the target process.
+ * @flags:	Reserved for future use, must be 0.
+ *
+ * Return: On success, a cloexec file descriptor duplicating @fd is returned.
+ *         On error, a negative errno value is returned.
+ */
+SYSCALL_DEFINE3(pidfd_getfd, int, pidfd, int, fd, unsigned int, flags)
+{
+	struct task_struct *task;
+	struct fd pfd;
+	struct file *file;
+	int ret, new_fd;
+
+	if (flags)
+		return -EINVAL;
+
+	pfd = fdget(pidfd);
+	if (!pfd.file)
+		return -EBADF;
+
+	if (pfd.file->f_op != &pidfd_fops) {
+		ret = -EBADF;
+		goto out_fdput;
+	}
+
+	task = get_pid_task(pfd.file->private_data, PIDTYPE_PID);
+	if (!task) {
+		ret = -ESRCH;
+		goto out_fdput;
+	}
+
+	file = __pidfd_fget(task, fd);
+	put_task_struct(task);
+	if (IS_ERR(file)) {
+		ret = PTR_ERR(file);
+		goto out_fdput;
+	}
+
+	ret = security_file_receive(file);
+	if (ret) {
+		fput(file);
+		goto out_fdput;
+	}
+
+	new_fd = get_unused_fd_flags(O_CLOEXEC);
+	if (new_fd < 0) {
+		fput(file);
+		ret = new_fd;
+		goto out_fdput;
+	}
+
+	fd_install(new_fd, file);
+	ret = new_fd;
+
+out_fdput:
+	fdput(pfd);
+	return ret;
 }
 
 /*

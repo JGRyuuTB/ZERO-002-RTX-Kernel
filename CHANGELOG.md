@@ -23,6 +23,26 @@ All notable changes to the ZERO-002-RTX kernel are documented here.
   compensation `extra_acked`, 1% pacing margin `bbr_pacing_margin_percent`, EDT inflight
   estimation, and `ICSK_CA_PRIV_SIZE` bumped from 88 to 104 bytes in
   `include/net/inet_connection_sock.h`).
+- Backport (Syscall): added `futex_waitv` (Linux 5.16, syscall `__NR_futex_waitv` = 449)
+  in `kernel/futex.c`, `include/uapi/linux/futex.h`, `include/linux/syscalls.h`,
+  `include/uapi/asm-generic/unistd.h`, `arch/arm64/include/asm/unistd.h`, and
+  `arch/arm64/include/asm/unistd32.h` (`__NR_syscalls` / `__NR_compat_syscalls` bumped to 450).
+- Defconfig (Block/UFS 2.1): enabled `CONFIG_MQ_IOSCHED_KYBER=y` and
+  `CONFIG_MQ_IOSCHED_DEADLINE=y` in `arch/arm64/configs/vendor/xiaomi/miatoll_defconfig`.
+- Defconfig (Net/Crypto/FS/ZRAM): switched default qdisc from `CONFIG_DEFAULT_FQ_CODEL=y`
+  to `CONFIG_DEFAULT_FQ=y` (for BBR EDT pacing); enabled `CONFIG_CRYPTO_CRC32_ARM64_CE=y`,
+  `CONFIG_CRYPTO_CHACHA20_NEON=y`, `CONFIG_F2FS_FS_COMPRESSION=y` (`LZ4`/`ZSTD`), and
+  `CONFIG_ZRAM_WRITEBACK=y`.
+- Backport (Syscall): added `pidfd_getfd` (Linux 5.6, `__NR_pidfd_getfd` = 438) in
+  `kernel/pid.c`, `include/linux/syscalls.h`, `include/uapi/asm-generic/unistd.h`, and
+  `arch/arm64/include/asm/unistd32.h`.
+- Backport (Syscall): added `faccessat2` (Linux 5.8, `__NR_faccessat2` = 439) and
+  `AT_EACCESS` in `fs/open.c`, `include/uapi/linux/fcntl.h`, `include/linux/syscalls.h`,
+  `include/uapi/asm-generic/unistd.h`, and `arch/arm64/include/asm/unistd32.h`.
+- Backport (Prctl): added `PR_SET_IO_FLUSHER` (57) and `PR_GET_IO_FLUSHER` (58) (Linux 5.6)
+  in `include/uapi/linux/prctl.h` and `kernel/sys.c`.
+- Backport (MM): added `MADV_COLD` (20) and `MADV_PAGEOUT` (21) (Linux 5.4) in
+  `include/uapi/asm-generic/mman-common.h` and `mm/madvise.c`.
 - Root: new `MamboSU` build variant (RapliVx/KernelSU, branch `xxksu`, hookless via syscall-table
   tampering) through `scripts/integrate-mambosu.sh`; `variant` input also accepts `Todas` (Vanilla+BakaSU+MamboSU in parallel) and `BakaSU+MamboSU`.
   The `root` branch now includes everything from `Next` (sugov_ext/reflex, anti-lag fixes, HZ_250, CI).
