@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/uname-5.15.170-ff4fa3?style=for-the-badge&labelColor=1a1025" alt="uname 5.15.170">
+  <img src="https://img.shields.io/badge/uname-6.18.68-ff4fa3?style=for-the-badge&labelColor=1a1025" alt="uname 6.18.68">
   <img src="https://img.shields.io/badge/Android-17-ff4fa3?style=for-the-badge&logo=android&logoColor=white&labelColor=1a1025" alt="Android 17">
   <img src="https://img.shields.io/badge/RTX-edition-7cfc9a?style=for-the-badge&labelColor=1a1025" alt="RTX">
   <img src="https://img.shields.io/badge/SM6250-atoll-ffffff?style=for-the-badge&logo=qualcomm&logoColor=white&labelColor=1a1025" alt="SM6250">
@@ -41,8 +41,8 @@
 ## 🌸 About
 
 **ZERO-002-RTX** is a custom kernel for the Xiaomi Miatoll family, built on the
-**4.14.357-openela** LTS tree and presented as **`5.15.170-Android17-ゼロツー002-RTX`**
-in `uname -r` and in *Settings → About phone*.
+**4.14.357-openela** LTS tree and presented as **`6.18.68-android17-8-g<commit hash>`**
+(the format of a real GKI kernel) in `uname -r` and in *Settings → About phone*.
 
 Every build is compiled with **Clang + LLD** (LTO / ThinLTO, shadow call stack) on GitHub Actions
 and shipped as a flashable **AnyKernel3** ZIP.
@@ -59,8 +59,8 @@ and shipped as a flashable **AnyKernel3** ZIP.
     <td><b>Root</b> built in with <a href="https://github.com/Baka-SU/BakaSU">BakaSU</a> (KernelSU fork, manual hooks).</td>
   </tr>
   <tr>
-    <td><code>ZeroTwo-Kernel-5.15.170-Vanilla-&lt;ver&gt;.zip</code></td>
-    <td><code>ZeroTwo-Kernel-5.15.170-BakaSU-&lt;ver&gt;.zip</code></td>
+    <td><code>ZeroTwo-Kernel-6.18.68-Vanilla-&lt;ver&gt;.zip</code></td>
+    <td><code>ZeroTwo-Kernel-6.18.68-BakaSU-&lt;ver&gt;.zip</code></td>
   </tr>
 </table>
 

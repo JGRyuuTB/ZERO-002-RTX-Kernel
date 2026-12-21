@@ -4,6 +4,17 @@ All notable changes to the ZERO-002-RTX kernel are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- Kernel name: `uname -r` and the kernel banner are now `6.18.68-android17-8-g<12-char commit hash>`,
+  like a real GKI kernel, instead of `5.15.170-Android17-<name>`. The old kernel name is gone from the
+  image, from `CONFIG_LOCALVERSION` and from the AnyKernel3 package. The uname spoof is kept.
+- The uname spoof is renamed (`kernel/uname_spoof.c`, `/proc/uname_spoof`, `scripts/uname-spoof.sh`,
+  `scripts/apply-uname-spoof.py`) and its `5.15` preset is replaced by `6.18`.
+- The uname spoof leaves the BPF loader processes alone, so they keep the release given by
+  `CONFIG_FAKE_UNAME_*`.
+- CI: a swap file (`swap_gb`, 20 GiB by default) is created on the runner before building.
+
 ### Added
 
 - Backport (ARM64) REVERTED: the Arm Optimized Routines for `memcpy`/`memmove`/`memcmp`/`strlen`/

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * ZeroTwo uname spoof.
+ * uname spoof.
  *
- * Runtime control through /proc/zerotwo_uname (root only):
- *   echo off            > /proc/zerotwo_uname   # real values
- *   echo 3              > /proc/zerotwo_uname   # preset by number
- *   echo 5.10           > /proc/zerotwo_uname   # preset by name
- *   echo "custom 5.4.1-foo" > /proc/zerotwo_uname
- *   echo "version #1 SMP Foo" > /proc/zerotwo_uname
- *   cat /proc/zerotwo_uname                      # list presets + current
+ * Runtime control through /proc/uname_spoof (root only):
+ *   echo off            > /proc/uname_spoof   # real values
+ *   echo 3              > /proc/uname_spoof   # preset by number
+ *   echo 5.10           > /proc/uname_spoof   # preset by name
+ *   echo "custom 5.4.1-foo" > /proc/uname_spoof
+ *   echo "version #1 SMP Foo" > /proc/uname_spoof
+ *   cat /proc/uname_spoof                      # list presets + current
  *
- * Boot default: build with -DZEROTWO_UNAME_DEFAULT=<preset number> (0 = off).
- * Hooked from the newuname syscall (see scripts/apply-zerotwo-uname.py).
+ * Boot default: build with -DUNAME_SPOOF_DEFAULT=<preset number> (0 = off).
+ * Hooked from the newuname syscall (see scripts/apply-uname-spoof.py).
  */
 #include <linux/kernel.h>
 #include <linux/init.h>
@@ -22,43 +22,60 @@
 #include <linux/string.h>
 #include <linux/ctype.h>
 #include <linux/utsname.h>
+#include <linux/sched.h>
+#include <linux/cred.h>
 
-#ifndef ZEROTWO_UNAME_DEFAULT
-#define ZEROTWO_UNAME_DEFAULT 0
+#ifndef UNAME_SPOOF_DEFAULT
+#define UNAME_SPOOF_DEFAULT 0
 #endif
 
-struct zerotwo_preset {
+struct uname_preset {
 	const char *name;
 	const char *release;
 	const char *version;
 };
 
-static const struct zerotwo_preset presets[] = {
+static const struct uname_preset presets[] = {
 	{ "4.19", "4.19.325-perf",
 	  "#1 SMP PREEMPT Tue Jan 14 10:21:09 UTC 2025" },
 	{ "5.4",  "5.4.289-android12-9-00001-g5a1b2c3d4e5f",
 	  "#1 SMP PREEMPT Wed Feb 12 08:15:42 UTC 2025" },
 	{ "5.10", "5.10.226-android13-4-00001-g7c8d9e0f1a2b",
 	  "#1 SMP PREEMPT Mon Mar 10 11:02:27 UTC 2025" },
-	{ "5.15", "5.15.170-android14-11-00001-g3b4c5d6e7f80",
-	  "#1 SMP PREEMPT Thu Apr 17 09:44:10 UTC 2025" },
 	{ "6.1",  "6.1.115-android14-11-00001-g9a8b7c6d5e4f",
 	  "#1 SMP PREEMPT Fri May 23 13:30:55 UTC 2025" },
 	{ "6.6",  "6.6.66-android15-8-00001-g1f2e3d4c5b6a",
 	  "#1 SMP PREEMPT Tue Jun 10 07:12:03 UTC 2025" },
+	/* the CI rewrites this one with the real commit hash and build date */
+	{ "6.18", "6.18.68-android17-8-g000000000000",
+	  "#1 SMP PREEMPT Sat Dec 20 12:00:00 UTC 2026" },
 };
 #define NPRESETS ARRAY_SIZE(presets)
 
-static DEFINE_SPINLOCK(zerotwo_lock);
-static int cur_preset = ZEROTWO_UNAME_DEFAULT;	/* 0 off, 1..N preset, -1 custom */
+static DEFINE_SPINLOCK(uname_lock);
+static int cur_preset = UNAME_SPOOF_DEFAULT;	/* 0 off, 1..N preset, -1 custom */
 static char cust_release[__NEW_UTS_LEN + 1];
 static char cust_version[__NEW_UTS_LEN + 1];
 
-void zerotwo_uname_spoof(struct new_utsname *u)
+void uname_spoof_apply(struct new_utsname *u)
 {
 	unsigned long flags;
 
-	spin_lock_irqsave(&zerotwo_lock, flags);
+#ifndef CONFIG_FAKE_UNAME_NONE
+	/*
+	 * Android's BPF loader processes keep the release chosen by
+	 * CONFIG_FAKE_UNAME_* in kernel/sys.c: telling them 6.18 would make
+	 * them load programs a 4.14 kernel cannot run.
+	 */
+	if (current_uid().val == 0 &&
+	    (!strncmp(current->comm, "bpfloader", 9) ||
+	     !strncmp(current->comm, "netbpfload", 10) ||
+	     !strncmp(current->comm, "netd", 4) ||
+	     !strncmp(current->comm, "uprobestats", 11)))
+		return;
+#endif
+
+	spin_lock_irqsave(&uname_lock, flags);
 	if (cur_preset >= 1 && cur_preset <= (int)NPRESETS) {
 		strlcpy(u->release, presets[cur_preset - 1].release,
 			sizeof(u->release));
@@ -70,7 +87,7 @@ void zerotwo_uname_spoof(struct new_utsname *u)
 		if (cust_version[0])
 			strlcpy(u->version, cust_version, sizeof(u->version));
 	}
-	spin_unlock_irqrestore(&zerotwo_lock, flags);
+	spin_unlock_irqrestore(&uname_lock, flags);
 }
 
 static bool valid_str(const char *s)
@@ -84,14 +101,14 @@ static bool valid_str(const char *s)
 	return true;
 }
 
-static int zerotwo_show(struct seq_file *m, void *v)
+static int uname_show(struct seq_file *m, void *v)
 {
 	unsigned long flags;
 	int i, cur;
 
-	spin_lock_irqsave(&zerotwo_lock, flags);
+	spin_lock_irqsave(&uname_lock, flags);
 	cur = cur_preset;
-	spin_unlock_irqrestore(&zerotwo_lock, flags);
+	spin_unlock_irqrestore(&uname_lock, flags);
 
 	seq_printf(m, "current: %s\n",
 		   cur == 0 ? "off" : cur == -1 ? "custom" : presets[cur - 1].name);
@@ -103,12 +120,12 @@ static int zerotwo_show(struct seq_file *m, void *v)
 	return 0;
 }
 
-static int zerotwo_open(struct inode *inode, struct file *file)
+static int uname_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, zerotwo_show, NULL);
+	return single_open(file, uname_show, NULL);
 }
 
-static ssize_t zerotwo_write(struct file *file, const char __user *ubuf,
+static ssize_t uname_write(struct file *file, const char __user *ubuf,
 			    size_t len, loff_t *off)
 {
 	char buf[2 * __NEW_UTS_LEN];
@@ -127,20 +144,20 @@ static ssize_t zerotwo_write(struct file *file, const char __user *ubuf,
 		s = strim(s + 7);
 		if (!valid_str(s))
 			return -EINVAL;
-		spin_lock_irqsave(&zerotwo_lock, flags);
+		spin_lock_irqsave(&uname_lock, flags);
 		strlcpy(cust_release, s, sizeof(cust_release));
 		cur_preset = -1;
-		spin_unlock_irqrestore(&zerotwo_lock, flags);
+		spin_unlock_irqrestore(&uname_lock, flags);
 		return len;
 	}
 	if (!strncmp(s, "version ", 8)) {
 		s = strim(s + 8);
 		if (!valid_str(s))
 			return -EINVAL;
-		spin_lock_irqsave(&zerotwo_lock, flags);
+		spin_lock_irqsave(&uname_lock, flags);
 		strlcpy(cust_version, s, sizeof(cust_version));
 		cur_preset = -1;
-		spin_unlock_irqrestore(&zerotwo_lock, flags);
+		spin_unlock_irqrestore(&uname_lock, flags);
 		return len;
 	}
 
@@ -157,24 +174,24 @@ static ssize_t zerotwo_write(struct file *file, const char __user *ubuf,
 	if (val == -2)
 		return -EINVAL;
 
-	spin_lock_irqsave(&zerotwo_lock, flags);
+	spin_lock_irqsave(&uname_lock, flags);
 	cur_preset = val;
-	spin_unlock_irqrestore(&zerotwo_lock, flags);
+	spin_unlock_irqrestore(&uname_lock, flags);
 	return len;
 }
 
-static const struct file_operations zerotwo_fops = {
+static const struct file_operations uname_fops = {
 	.owner   = THIS_MODULE,
-	.open    = zerotwo_open,
+	.open    = uname_open,
 	.read    = seq_read,
-	.write   = zerotwo_write,
+	.write   = uname_write,
 	.llseek  = seq_lseek,
 	.release = single_release,
 };
 
-static int __init zerotwo_uname_init(void)
+static int __init uname_spoof_init(void)
 {
-	proc_create("zerotwo_uname", 0600, NULL, &zerotwo_fops);
+	proc_create("uname_spoof", 0600, NULL, &uname_fops);
 	return 0;
 }
-late_initcall(zerotwo_uname_init);
+late_initcall(uname_spoof_init);

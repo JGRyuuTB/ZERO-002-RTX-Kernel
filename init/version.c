@@ -22,14 +22,14 @@ extern int version_string(LINUX_VERSION_CODE);
 int version_string(LINUX_VERSION_CODE);
 #endif
 
-#define ZEROTWO_UTS_RELEASE "5.15.170-Android17-ゼロツー002-RTX"
+#define KERNEL_UTS_RELEASE "6.18.68-android17-8-g000000000000"
 
 struct uts_namespace init_uts_ns = {
 	.kref = KREF_INIT(2),
 	.name = {
 		.sysname	= UTS_SYSNAME,
 		.nodename	= UTS_NODENAME,
-		.release	= ZEROTWO_UTS_RELEASE,
+		.release	= KERNEL_UTS_RELEASE,
 		.version	= UTS_VERSION,
 		.machine	= UTS_MACHINE,
 		.domainname	= UTS_DOMAINNAME,
@@ -44,7 +44,7 @@ EXPORT_SYMBOL_GPL(init_uts_ns);
 
 /* FIXED STRINGS! Don't touch! */
 const char linux_banner[] =
-	"Linux version " ZEROTWO_UTS_RELEASE " (" LINUX_COMPILE_BY "@"
+	"Linux version " KERNEL_UTS_RELEASE " (" LINUX_COMPILE_BY "@"
 	LINUX_COMPILE_HOST ") (" LINUX_COMPILER ") " UTS_VERSION "\n";
 
 const char linux_proc_banner[] =
